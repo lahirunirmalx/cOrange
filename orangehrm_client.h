@@ -18,11 +18,12 @@ typedef struct {
     char *base_url;
     char *username;
     char *password;
+    char *employee_id;   /* Used as empNumber for attendance API */
     char *client_id;
     char *client_secret;
     char *access_token;
     char *refresh_token;
-    char *type;
+    char *type;         /* Always "password" for UI flow */
 } Config;
 
 /**
@@ -61,10 +62,19 @@ void response_buffer_free(ResponseBuffer *resp);
 
 /**
  * Load configuration from config.json file
+ * Decrypts password and client_secret if stored encrypted (enc:...).
  * @param config Pointer to Config structure to populate
  * @return 0 on success, -1 on failure
  */
 int load_config(Config *config);
+
+/**
+ * Save configuration to config.json file
+ * Encrypts password and client_secret before writing.
+ * @param config Pointer to Config structure
+ * @return 0 on success, -1 on failure
+ */
+int save_config(const Config *config);
 
 /**
  * Free all memory allocated for config
