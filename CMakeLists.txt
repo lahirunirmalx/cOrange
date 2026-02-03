@@ -3,8 +3,8 @@ project(cOrange)
 
 set(CMAKE_C_STANDARD 11)
 
-find_package(CURL REQUIRED)
 find_package(PkgConfig REQUIRED)
+pkg_check_modules(CURL REQUIRED libcurl)
 pkg_check_modules(JSON_C REQUIRED json-c)
 pkg_check_modules(SDL2 REQUIRED sdl2)
 pkg_check_modules(SDL2TTF REQUIRED SDL2_ttf)
