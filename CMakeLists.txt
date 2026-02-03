@@ -1,48 +1,43 @@
 cmake_minimum_required(VERSION 3.10)
-project(OrangeHRMClient)
+project(cOrange)
 
 set(CMAKE_C_STANDARD 11)
 
-# Ensure the required packages are installed
 find_package(CURL REQUIRED)
 find_package(PkgConfig REQUIRED)
-
-# Try to find json-c using pkg-config
 pkg_check_modules(JSON_C REQUIRED json-c)
+pkg_check_modules(SDL2 REQUIRED sdl2)
+pkg_check_modules(SDL2TTF REQUIRED SDL2_ttf)
+pkg_check_modules(SDL2IMAGE SDL2_image)
 
-# If json-c is not found, attempt to install it
-if (NOT JSON_C_FOUND)
-    message(STATUS "json-c not found, attempting to install it")
+include_directories(
+    ${CURL_INCLUDE_DIRS}
+    ${JSON_C_INCLUDE_DIRS}
+    ${SDL2_INCLUDE_DIRS}
+    ${SDL2TTF_INCLUDE_DIRS}
+    ${SDL2IMAGE_INCLUDE_DIRS}
+)
 
-    execute_process(COMMAND sudo apt-get update)
-    execute_process(COMMAND sudo apt-get install -y libjson-c-dev)
+add_executable(corange main_sdl.c orangehrm_client.c)
 
-    # Try again to find json-c
-    pkg_check_modules(JSON_C REQUIRED json-c)
-    if (NOT JSON_C_FOUND)
-        message(FATAL_ERROR "json-c library could not be installed.")
-    endif()
+target_link_libraries(corange
+    ${CURL_LIBRARIES}
+    ${JSON_C_LIBRARIES}
+    ${SDL2_LIBRARIES}
+    ${SDL2TTF_LIBRARIES}
+    pthread
+)
+if(SDL2IMAGE_FOUND)
+    target_link_libraries(corange ${SDL2IMAGE_LIBRARIES})
+    target_compile_definitions(corange PRIVATE USE_SDL_IMAGE=1)
 endif()
 
-# Try to find GTK+ 3.0 using pkg-config
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(GTK3 REQUIRED gtk+-3.0)
+# Optional: copy config template to build dir if config.json missing
+if(NOT EXISTS ${CMAKE_SOURCE_DIR}/config.json)
+    message(STATUS "config.json not found; copy config.json.template to config.json and edit")
+endif()
 
-# Include directories for CURL, json-c, and GTK
-include_directories(${CURL_INCLUDE_DIRS} ${JSON_C_INCLUDE_DIRS} ${GTK3_INCLUDE_DIRS})
-
-# Add executable
-add_executable(orangehrm_client main.c orangehrm_client.c)
-
-# Link libraries (CURL, json-c, pthread and GTK)
-target_link_libraries(orangehrm_client ${CURL_LIBRARIES} ${JSON_C_LIBRARIES} ${GTK3_LIBRARIES} pthread)
-
-# Copy config.json to the build folder
-file(COPY ${CMAKE_SOURCE_DIR}/config.json DESTINATION ${CMAKE_BINARY_DIR})
-
-# Create assets directory in build folder
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/assets)
-
-# Copy icon.png to build/assets/icon.png
-file(COPY ${CMAKE_SOURCE_DIR}/assets/icon.png
-     DESTINATION ${CMAKE_BINARY_DIR}/assets)
+if(EXISTS ${CMAKE_SOURCE_DIR}/assets/icon.png)
+    file(COPY ${CMAKE_SOURCE_DIR}/assets/icon.png DESTINATION ${CMAKE_BINARY_DIR}/assets)
+endif()

@@ -2,7 +2,8 @@
     "base_url": "https://test.orangehrm.com",
     "username": "",
     "password": "",
+    "employee_id": "",
     "client_id": "test_client",
-    "client_secret": "5---",
-    "type": "client_credentials"
+    "client_secret": "",
+    "type": "password"
 }
