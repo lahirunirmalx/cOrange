@@ -25,6 +25,7 @@ static pthread_mutex_t g_config_mutex = PTHREAD_MUTEX_INITIALIZER;
 typedef struct {
     time_t start_time;
     time_t stop_time;
+    char employee_id[256];  /* empNumber for API */
     char username[256];
     char base_url[512];
     char client_id[256];
@@ -67,6 +68,20 @@ static void write_log(const char *message) {
 }
 
 /**
+ * Get timezone offset in minutes (local - UTC). Positive = east of UTC.
+ * Uses system timezone (TZ / system setting); portable (no tm_gmtoff).
+ */
+static int get_timezone_offset_minutes(time_t when) {
+    struct tm *g = gmtime(&when);
+    if (!g) return 0;
+    struct tm gbuf = *g;
+    gbuf.tm_isdst = -1;
+    time_t utc_as_local = mktime(&gbuf);
+    if (utc_as_local == (time_t)-1) return 0;
+    return (int)difftime(when, utc_as_local) / 60;
+}
+
+/**
  * Format a time_t into day, time, and timezone strings
  */
 static void format_time(time_t raw_time, char *formatted_day, size_t day_size,
@@ -79,11 +94,10 @@ static void format_time(time_t raw_time, char *formatted_day, size_t day_size,
         snprintf(time_zone, tz_size, "+0.0");
         return;
     }
-    
-    int timezone_offset_in_minutes = (int)(tm_info->tm_gmtoff / 60);
     strftime(formatted_day, day_size, "%Y-%m-%d", tm_info);
     strftime(formatted_time, time_size, "%H:%M", tm_info);
-    float hours_offset = timezone_offset_in_minutes / 60.0f;
+    int offset_min = get_timezone_offset_minutes(raw_time);
+    float hours_offset = offset_min / 60.0f;
     snprintf(time_zone, tz_size, "%+05.1f", hours_offset);
 }
 
@@ -280,7 +294,7 @@ static void* submit_attendance_thread(void *data) {
         goto cleanup;
     }
     
-    json_object_object_add(json_obj, "empNumber", json_object_new_string(punch_data->username));
+    json_object_object_add(json_obj, "empNumber", json_object_new_string(punch_data->employee_id[0] ? punch_data->employee_id : punch_data->username));
     json_object_object_add(json_obj, "punchInDate", json_object_new_string(formatted_start_day));
     json_object_object_add(json_obj, "punchInTime", json_object_new_string(formatted_start_time));
     json_object_object_add(json_obj, "punchInTimezoneOffset", json_object_new_string(start_time_zone));
@@ -291,8 +305,9 @@ static void* submit_attendance_thread(void *data) {
     json_object_object_add(json_obj, "punchOutNote", json_object_new_string("App out"));
 
     const char *json_string = json_object_to_json_string_ext(json_obj, JSON_C_TO_STRING_PRETTY);
-    printf("Sending attendance record:\n%s\n", json_string);
-    
+    write_log("Sending attendance record");
+    write_log(json_string);
+
     /* Set up thread-local config */
     memset(&thread_config, 0, sizeof(Config));
     thread_config.base_url = punch_data->base_url;
@@ -431,6 +446,9 @@ static void on_stop_button_clicked(GtkWidget *widget, gpointer data) {
     
     /* Copy config values under mutex protection */
     pthread_mutex_lock(&g_config_mutex);
+    if (g_config.employee_id != NULL) {
+        strncpy(punch_data->employee_id, g_config.employee_id, sizeof(punch_data->employee_id) - 1);
+    }
     if (g_config.username != NULL) {
         strncpy(punch_data->username, g_config.username, sizeof(punch_data->username) - 1);
     }
@@ -455,7 +473,9 @@ static void on_stop_button_clicked(GtkWidget *widget, gpointer data) {
     pthread_t thread;
     int ret = pthread_create(&thread, NULL, submit_attendance_thread, punch_data);
     if (ret != 0) {
-        fprintf(stderr, "Error creating thread: %d\n", ret);
+        char buf[64];
+        snprintf(buf, sizeof(buf), "Error creating thread: %d", ret);
+        write_log(buf);
         show_error_async("Failed to create background thread");
         free(punch_data);
         return;
@@ -541,7 +561,7 @@ int main(int argc, char *argv[]) {
     
     /* Initialize CURL globally */
     if (orangehrm_client_init() != 0) {
-        fprintf(stderr, "Failed to initialize OrangeHRM client\n");
+        write_log("Failed to initialize OrangeHRM client");
         return -1;
     }
     
@@ -551,7 +571,7 @@ int main(int argc, char *argv[]) {
     pthread_mutex_unlock(&g_config_mutex);
     
     if (config_result != 0) {
-        fprintf(stderr, "Failed to load configuration. Please check config.json\n");
+        write_log("Failed to load configuration. Please check config.json");
         orangehrm_client_cleanup();
         return -1;
     }
