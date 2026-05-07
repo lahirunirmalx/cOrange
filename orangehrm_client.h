@@ -6,6 +6,10 @@
 #include <string.h>
 #include <curl/curl.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define CONFIG_FILE "config.json"
 #define MAX_RESPONSE_SIZE (1024 * 100)  /* 100KB response buffer */
 #define MAX_URL_SIZE 512
@@ -129,5 +133,9 @@ int delete_request(const char *url, Config *config, ResponseBuffer *resp);
  * CURL write callback function (internal use)
  */
 size_t write_callback(void *ptr, size_t size, size_t nmemb, void *userdata);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ORANGEHRM_CLIENT_H */
